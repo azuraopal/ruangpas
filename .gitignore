@@ -9,4 +9,8 @@ npm-debug.log*
 .vercel
 *.tsbuildinfo
 next-env.d.ts
-.agents/skills
+.agents/
+AGENTS.md
+CLAUDE.md
+DESIGN.md
+PRODUCT.md
