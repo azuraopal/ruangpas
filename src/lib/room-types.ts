@@ -14,9 +14,9 @@ export interface CatalogPreset {
   id: string;
   name: string;
   category: FurnitureCategory;
-  widthCm: number; // Panjang kiri-kanan (P)
-  depthCm: number; // Lebar depan-belakang (L)
-  heightCm: number; // Tinggi (T)
+  widthCm: number;
+  depthCm: number;
+  heightCm: number;
   finish: FurnitureFinish;
   badge: string;
 }
@@ -28,27 +28,27 @@ export interface PlacedItem {
   widthCm: number;
   depthCm: number;
   heightCm: number;
-  xCm: number; // Posisi X dari tengah lantai (cm)
-  zCm: number; // Posisi Z dari tengah lantai (cm)
+  xCm: number;
+  zCm: number;
   rotationDeg: number;
   finish: FurnitureFinish;
 }
 
 export interface PhotoCalibration {
   tileSizeCm: 30 | 40 | 50 | 60;
-  cameraTiltDeg: number; // Sudut tunduk kamera (12..55 derajat)
-  cameraHeightCm: number; // Tinggi mata/HP saat memotret (80..210 cm)
-  cameraDistanceCm: number; // Jarak ke titik tengah lantai (160..480 cm)
-  gridYawDeg: number; // Putaran sudut keramik (-45..45 derajat)
+  cameraTiltDeg: number;
+  cameraHeightCm: number;
+  cameraDistanceCm: number;
+  gridYawDeg: number;
   showTileGrid: boolean;
 }
 
 export interface RoomConfig {
-  widthCm: number; // Panjang ruang kiri-kanan (misal 300 cm = 3m)
-  depthCm: number; // Lebar ruang depan-belakang (misal 280 cm = 2.8m)
+  widthCm: number;
+  depthCm: number;
   wallHeightCm: number;
-  doorOffsetCm: number; // Posisi engsel pintu di dinding depan (-width/2 .. +width/2)
-  doorWidthCm: number; // Lebar daun pintu (default 80 cm)
+  doorOffsetCm: number;
+  doorWidthCm: number;
 }
 
 export const FINISH_SWATCHES: Record<

@@ -27,88 +27,96 @@ export function getItemCornersCm(item: PlacedItem): Point2D[] {
   const rad = (item.rotationDeg * Math.PI) / 180;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
-  const hw = item.widthCm / 2;
-  const hd = item.depthCm / 2;
+  const halfW = item.widthCm / 2;
+  const halfD = item.depthCm / 2;
 
-  const local: Point2D[] = [
-    { x: -hw, z: -hd },
-    { x: hw, z: -hd },
-    { x: hw, z: hd },
-    { x: -hw, z: hd },
+  const localCorners: Point2D[] = [
+    { x: -halfW, z: -halfD },
+    { x: halfW, z: -halfD },
+    { x: halfW, z: halfD },
+    { x: -halfW, z: halfD },
   ];
 
-  return local.map((p) => ({
-    x: item.xCm + p.x * cos - p.z * sin,
-    z: item.zCm + p.x * sin + p.z * cos,
+  return localCorners.map((point) => ({
+    x: item.xCm + point.x * cos - point.z * sin,
+    z: item.zCm + point.x * sin + point.z * cos,
   }));
 }
 
-function projectPolygon(corners: Point2D[], axis: Point2D) {
+function projectPolygonOnAxis(corners: Point2D[], axis: Point2D) {
   let min = Infinity;
   let max = -Infinity;
-  for (const c of corners) {
-    const proj = c.x * axis.x + c.z * axis.z;
-    if (proj < min) min = proj;
-    if (proj > max) max = proj;
+
+  for (const corner of corners) {
+    const projection = corner.x * axis.x + corner.z * axis.z;
+    if (projection < min) min = projection;
+    if (projection > max) max = projection;
   }
+
   return { min, max };
 }
 
-function polygonsOverlapSAT(a: Point2D[], b: Point2D[]): boolean {
-  const polys = [a, b];
-  for (const poly of polys) {
-    for (let i = 0; i < poly.length; i++) {
-      const p1 = poly[i];
-      const p2 = poly[(i + 1) % poly.length];
-      const edgeX = p2.x - p1.x;
-      const edgeZ = p2.z - p1.z;
-      const len = Math.hypot(edgeX, edgeZ) || 1;
-      const axis = { x: -edgeZ / len, z: edgeX / len };
+function doPolygonsOverlap(first: Point2D[], second: Point2D[]): boolean {
+  const polygons = [first, second];
 
-      const projA = projectPolygon(a, axis);
-      const projB = projectPolygon(b, axis);
-      if (projA.max <= projB.min + 0.5 || projB.max <= projA.min + 0.5) {
+  for (const polygon of polygons) {
+    for (let i = 0; i < polygon.length; i++) {
+      const start = polygon[i];
+      const end = polygon[(i + 1) % polygon.length];
+      const edgeX = end.x - start.x;
+      const edgeZ = end.z - start.z;
+      const edgeLength = Math.hypot(edgeX, edgeZ) || 1;
+      const normalAxis = { x: -edgeZ / edgeLength, z: edgeX / edgeLength };
+
+      const projFirst = projectPolygonOnAxis(first, normalAxis);
+      const projSecond = projectPolygonOnAxis(second, normalAxis);
+
+      if (
+        projFirst.max <= projSecond.min + 0.5 ||
+        projSecond.max <= projFirst.min + 0.5
+      ) {
         return false;
       }
     }
   }
+
   return true;
 }
 
-function itemIntersectsDoorSwing(item: PlacedItem, room: RoomConfig): boolean {
-  // Door hinge is on the front-right/left edge (z = +room.depthCm / 2), swinging inward (-Z)
+function doesItemBlockDoorSwing(item: PlacedItem, room: RoomConfig): boolean {
   const hingeX = Math.max(
     -room.widthCm / 2 + 10,
     Math.min(room.widthCm / 2 - room.doorWidthCm - 10, room.doorOffsetCm)
   );
   const hingeZ = room.depthCm / 2;
-  const r = room.doorWidthCm;
+  const swingRadius = room.doorWidthCm;
 
-  // Transform door quarter-circle sample points into item's local frame for exact check
-  const rad = (-item.rotationDeg * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const hw = item.widthCm / 2;
-  const hd = item.depthCm / 2;
+  const inverseRad = (-item.rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(inverseRad);
+  const sin = Math.sin(inverseRad);
+  const halfW = item.widthCm / 2;
+  const halfD = item.depthCm / 2;
 
-  // Sample grid inside the inward quarter-circle door sweep
-  const radii = [0.25, 0.5, 0.75, 1.0];
-  const angles = [0, 0.25, 0.5, 0.75, 1.0];
-  for (const rf of radii) {
-    for (const af of angles) {
-      const theta = af * (Math.PI / 2);
-      const px = hingeX + Math.cos(theta) * (r * rf);
-      const pz = hingeZ - Math.sin(theta) * (r * rf);
+  const sampleRadii = [0.25, 0.5, 0.75, 1.0];
+  const sampleAngles = [0, 0.25, 0.5, 0.75, 1.0];
 
-      const dx = px - item.xCm;
-      const dz = pz - item.zCm;
-      const lx = dx * cos - dz * sin;
-      const lz = dx * sin + dz * cos;
-      if (Math.abs(lx) <= hw && Math.abs(lz) <= hd) {
+  for (const radiusStep of sampleRadii) {
+    for (const angleStep of sampleAngles) {
+      const theta = angleStep * (Math.PI / 2);
+      const worldX = hingeX + Math.cos(theta) * (swingRadius * radiusStep);
+      const worldZ = hingeZ - Math.sin(theta) * (swingRadius * radiusStep);
+
+      const deltaX = worldX - item.xCm;
+      const deltaZ = worldZ - item.zCm;
+      const localX = deltaX * cos - deltaZ * sin;
+      const localZ = deltaX * sin + deltaZ * cos;
+
+      if (Math.abs(localX) <= halfW && Math.abs(localZ) <= halfD) {
         return true;
       }
     }
   }
+
   return false;
 }
 
@@ -116,12 +124,12 @@ export function evaluateRoomClearance(
   items: PlacedItem[],
   room: RoomConfig
 ): RoomClearanceReport {
-  const halfW = room.widthCm / 2;
-  const halfD = room.depthCm / 2;
-  const cornersMap = new Map<string, Point2D[]>();
+  const halfRoomW = room.widthCm / 2;
+  const halfRoomD = room.depthCm / 2;
+  const cornersById = new Map<string, Point2D[]>();
 
   for (const item of items) {
-    cornersMap.set(item.id, getItemCornersCm(item));
+    cornersById.set(item.id, getItemCornersCm(item));
   }
 
   const byItemId: Record<string, ItemIssue> = {};
@@ -130,18 +138,20 @@ export function evaluateRoomClearance(
 
   for (const item of items) {
     usedAreaCm2 += item.widthCm * item.depthCm;
-    const corners = cornersMap.get(item.id) ?? [];
+    const corners = cornersById.get(item.id) ?? [];
 
     const outOfBounds = corners.some(
-      (c) => Math.abs(c.x) > halfW + 0.5 || Math.abs(c.z) > halfD + 0.5
+      (corner) =>
+        Math.abs(corner.x) > halfRoomW + 0.5 ||
+        Math.abs(corner.z) > halfRoomD + 0.5
     );
-    const blocksDoor = itemIntersectsDoorSwing(item, room);
+    const blocksDoor = doesItemBlockDoorSwing(item, room);
 
     const overlappingNames: string[] = [];
     for (const other of items) {
       if (other.id === item.id) continue;
-      const otherCorners = cornersMap.get(other.id) ?? [];
-      if (polygonsOverlapSAT(corners, otherCorners)) {
+      const otherCorners = cornersById.get(other.id) ?? [];
+      if (doPolygonsOverlap(corners, otherCorners)) {
         overlappingNames.push(other.name);
       }
     }
@@ -169,7 +179,9 @@ export function evaluateRoomClearance(
   const roomAreaM2 = (room.widthCm * room.depthCm) / 10000;
   const usedAreaM2 = usedAreaCm2 / 10000;
   const coveragePct =
-    roomAreaM2 > 0 ? Math.min(100, Math.round((usedAreaM2 / roomAreaM2) * 100)) : 0;
+    roomAreaM2 > 0
+      ? Math.min(100, Math.round((usedAreaM2 / roomAreaM2) * 100))
+      : 0;
   const freeAreaM2 = Math.max(0, roomAreaM2 - usedAreaM2);
 
   return {

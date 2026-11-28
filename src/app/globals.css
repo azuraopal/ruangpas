@@ -62,7 +62,6 @@ body {
   border-radius: 3px;
 }
 
-/* React 19 <ViewTransition> isolation & directional rules */
 ::view-transition-group(ruangpas-header) {
   animation: none;
   z-index: 40;

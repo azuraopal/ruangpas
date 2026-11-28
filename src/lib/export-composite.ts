@@ -22,6 +22,7 @@ function drawObjectCover(
     sh = srcW / dstRatio;
     sy = (srcH - sh) / 2;
   }
+
   ctx.drawImage(source, sx, sy, sw, sh, 0, 0, dstW, dstH);
 }
 
@@ -37,60 +38,79 @@ export function exportStageToPng(opts: {
   const glCanvas = stageContainer.querySelector("canvas");
   if (!glCanvas) return;
 
-  const w = glCanvas.width || 1200;
-  const h = glCanvas.height || 900;
-  const footerH = Math.round(Math.max(58, h * 0.08));
+  const width = glCanvas.width || 1200;
+  const height = glCanvas.height || 900;
+  const footerHeight = Math.round(Math.max(58, height * 0.08));
 
-  const out = document.createElement("canvas");
-  out.width = w;
-  out.height = h + footerH;
-  const ctx = out.getContext("2d");
+  const outputCanvas = document.createElement("canvas");
+  outputCanvas.width = width;
+  outputCanvas.height = height + footerHeight;
+  const ctx = outputCanvas.getContext("2d");
   if (!ctx) return;
 
-  // 1. Background layer (Room Photo / Video in photo mode, plaster in maquette mode)
   ctx.fillStyle = "#eae6de";
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillRect(0, 0, width, height);
 
   if (mode === "photo") {
     const videoEl = stageContainer.querySelector("video");
     const imgEl = stageContainer.querySelector("img");
     if (videoEl && videoEl.videoWidth > 0) {
-      drawObjectCover(ctx, videoEl, videoEl.videoWidth, videoEl.videoHeight, w, h);
+      drawObjectCover(
+        ctx,
+        videoEl,
+        videoEl.videoWidth,
+        videoEl.videoHeight,
+        width,
+        height
+      );
     } else if (imgEl && imgEl.naturalWidth > 0) {
-      drawObjectCover(ctx, imgEl, imgEl.naturalWidth, imgEl.naturalHeight, w, h);
+      drawObjectCover(
+        ctx,
+        imgEl,
+        imgEl.naturalWidth,
+        imgEl.naturalHeight,
+        width,
+        height
+      );
     }
   }
 
-  // 2. WebGL 3D Furniture + Shadows layer
-  ctx.drawImage(glCanvas, 0, 0, w, h);
+  ctx.drawImage(glCanvas, 0, 0, width, height);
 
-  // 3. Clean Architectural Specification Strip at bottom for WhatsApp sharing
   ctx.fillStyle = "#18191b";
-  ctx.fillRect(0, h, w, footerH);
+  ctx.fillRect(0, height, width, footerHeight);
 
-  const fontSizeTitle = Math.max(15, Math.round(footerH * 0.3));
-  const fontSizeSub = Math.max(12, Math.round(footerH * 0.23));
+  const fontSizeTitle = Math.max(15, Math.round(footerHeight * 0.3));
+  const fontSizeSub = Math.max(12, Math.round(footerHeight * 0.23));
 
   ctx.fillStyle = "#fbfaf7";
   ctx.font = `600 ${fontSizeTitle}px -apple-system, BlinkMacSystemFont, sans-serif`;
   ctx.textBaseline = "middle";
-  ctx.fillText("RuangPas", Math.round(footerH * 0.4), h + footerH / 2);
+  ctx.fillText(
+    "RuangPas",
+    Math.round(footerHeight * 0.4),
+    height + footerHeight / 2
+  );
 
-  const summary =
+  const summaryText =
     items.length === 0
       ? `Ruang ${room.widthCm}×${room.depthCm} cm`
       : items
           .slice(0, 3)
-          .map((it) => `${it.name} (${it.widthCm}×${it.depthCm} cm)`)
+          .map((item) => `${item.name} (${item.widthCm}×${item.depthCm} cm)`)
           .join("  ·  ") + (items.length > 3 ? `  +${items.length - 3}` : "");
 
   ctx.fillStyle = "#d8d3c8";
   ctx.font = `500 ${fontSizeSub}px ui-monospace, monospace`;
   ctx.textAlign = "right";
-  ctx.fillText(summary, w - Math.round(footerH * 0.4), h + footerH / 2);
+  ctx.fillText(
+    summaryText,
+    width - Math.round(footerHeight * 0.4),
+    height + footerHeight / 2
+  );
 
-  const link = document.createElement("a");
-  link.download = `ruangpas-${mode}-${Date.now()}.png`;
-  link.href = out.toDataURL("image/png");
-  link.click();
+  const downloadLink = document.createElement("a");
+  downloadLink.download = `ruangpas-${mode}-${Date.now()}.png`;
+  downloadLink.href = outputCanvas.toDataURL("image/png");
+  downloadLink.click();
 }

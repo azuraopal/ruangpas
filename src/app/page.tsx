@@ -60,7 +60,6 @@ export default function RuangPasWorkspacePage() {
         <AppHeader onExportPng={handleExport} />
 
         <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          {/* Spacious ~72-75% Mobile Stage so thumb dragging is effortless */}
           <section
             aria-label="Layar kamar dan perabot 3D"
             className="relative min-h-0 flex-1"

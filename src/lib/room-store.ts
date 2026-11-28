@@ -25,6 +25,7 @@ export interface RoomStateSnapshot {
 }
 
 const STORAGE_KEY = "ruangpas-ux-v2";
+const MAX_STORED_PHOTO_LENGTH = 1_800_000;
 
 const DEFAULT_SNAPSHOT: RoomStateSnapshot = {
   step: "welcome",
@@ -42,7 +43,7 @@ const DEFAULT_SNAPSHOT: RoomStateSnapshot = {
     cameraHeightCm: 145,
     cameraDistanceCm: 300,
     gridYawDeg: -16,
-    showTileGrid: false, // Hidden during arrange so photo stays clean; automatically shown in calibrate-photo step!
+    showTileGrid: false,
   },
   photoUrl: null,
   photoLabel: "Contoh Kamar Kos (Keramik 40×40 cm)",
@@ -67,24 +68,32 @@ let state: RoomStateSnapshot = DEFAULT_SNAPSHOT;
 let hydrated = false;
 const listeners = new Set<() => void>();
 
+function persistStateSnapshot(snapshot: RoomStateSnapshot) {
+  if (typeof window === "undefined" || !hydrated) return;
+
+  try {
+    const serializable: RoomStateSnapshot = {
+      ...snapshot,
+      photoUrl:
+        snapshot.photoUrl && snapshot.photoUrl.length > MAX_STORED_PHOTO_LENGTH
+          ? null
+          : snapshot.photoUrl,
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
+  } catch {
+    return;
+  }
+}
+
 function emit() {
-  if (typeof window !== "undefined" && hydrated) {
-    try {
-      const toSave: RoomStateSnapshot = {
-        ...state,
-        photoUrl:
-          state.photoUrl && state.photoUrl.length > 1_800_000
-            ? null
-            : state.photoUrl,
-      };
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
-    } catch {
-      // Ignore quota exceeded
-    }
+  persistStateSnapshot(state);
+  for (const listener of listeners) {
+    listener();
   }
-  for (const l of listeners) {
-    l();
-  }
+}
+
+function createUniqueItemId(): string {
+  return `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
 function findBestOpenSpot(
@@ -103,24 +112,29 @@ function findBestOpenSpot(
   );
 
   const candidates: Array<{ x: number; z: number }> = [{ x: 0, z: 0 }];
-  for (let r = 1; r <= 5; r++) {
-    for (let dx = -r; dx <= r; dx++) {
-      for (let dz = -r; dz <= r; dz++) {
-        if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
-        const cx = Math.max(-maxHalfX, Math.min(maxHalfX, dx * stepCm));
-        const cz = Math.max(-maxHalfZ, Math.min(maxHalfZ, dz * stepCm));
-        candidates.push({ x: cx, z: cz });
+  for (let ring = 1; ring <= 5; ring++) {
+    for (let dx = -ring; dx <= ring; dx++) {
+      for (let dz = -ring; dz <= ring; dz++) {
+        if (Math.abs(dx) !== ring && Math.abs(dz) !== ring) continue;
+        const candidateX = Math.max(-maxHalfX, Math.min(maxHalfX, dx * stepCm));
+        const candidateZ = Math.max(-maxHalfZ, Math.min(maxHalfZ, dz * stepCm));
+        candidates.push({ x: candidateX, z: candidateZ });
       }
     }
   }
 
-  for (const pt of candidates) {
-    const trial: PlacedItem = { ...baseItem, xCm: pt.x, zCm: pt.z };
-    const report = evaluateRoomClearance([...existing, trial], room);
-    if (!report.byItemId[trial.id]?.hasWarning) {
-      return trial;
+  for (const point of candidates) {
+    const candidateItem: PlacedItem = {
+      ...baseItem,
+      xCm: point.x,
+      zCm: point.z,
+    };
+    const report = evaluateRoomClearance([...existing, candidateItem], room);
+    if (!report.byItemId[candidateItem.id]?.hasWarning) {
+      return candidateItem;
     }
   }
+
   return { ...baseItem, xCm: 0, zCm: 0 };
 }
 
@@ -128,10 +142,11 @@ export const roomActions = {
   hydrateFromStorage(fallbackPhotoUrl: string) {
     if (hydrated || typeof window === "undefined") return;
     hydrated = true;
+
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<RoomStateSnapshot>;
+      const savedJson = window.localStorage.getItem(STORAGE_KEY);
+      if (savedJson) {
+        const parsed = JSON.parse(savedJson) as Partial<RoomStateSnapshot>;
         state = {
           ...DEFAULT_SNAPSHOT,
           ...parsed,
@@ -146,27 +161,25 @@ export const roomActions = {
             : DEFAULT_SNAPSHOT.items,
         };
       } else {
-        state = {
-          ...state,
-          photoUrl: fallbackPhotoUrl,
-        };
+        state = { ...state, photoUrl: fallbackPhotoUrl };
       }
     } catch {
-      state = {
-        ...state,
-        photoUrl: fallbackPhotoUrl,
-      };
+      state = { ...state, photoUrl: fallbackPhotoUrl };
     }
+
     emit();
   },
 
-  /** Step transitions */
   openWelcome() {
     state = { ...state, step: "welcome" };
     emit();
   },
 
-  startWithPhoto(photoUrl: string, photoLabel: string, skipCalibration = false) {
+  startWithPhoto(
+    photoUrl: string,
+    photoLabel: string,
+    skipCalibration = false
+  ) {
     state = {
       ...state,
       mode: "photo",
@@ -263,7 +276,7 @@ export const roomActions = {
   },
 
   addPresetItem(preset: CatalogPreset) {
-    const id = `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const id = createUniqueItemId();
     const draft: PlacedItem = {
       id,
       name: preset.name,
@@ -293,7 +306,7 @@ export const roomActions = {
     heightCm: number;
     finish: FurnitureFinish;
   }) {
-    const id = `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const id = createUniqueItemId();
     const draft: PlacedItem = {
       id,
       name: input.name.trim() || "Barang Custom",
@@ -320,8 +333,8 @@ export const roomActions = {
     const clampedZ = Math.max(-260, Math.min(260, Math.round(zCm)));
     state = {
       ...state,
-      items: state.items.map((it) =>
-        it.id === id ? { ...it, xCm: clampedX, zCm: clampedZ } : it
+      items: state.items.map((item) =>
+        item.id === id ? { ...item, xCm: clampedX, zCm: clampedZ } : item
       ),
     };
     emit();
@@ -330,7 +343,9 @@ export const roomActions = {
   updateItem(id: string, patch: Partial<Omit<PlacedItem, "id">>) {
     state = {
       ...state,
-      items: state.items.map((it) => (it.id === id ? { ...it, ...patch } : it)),
+      items: state.items.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      ),
     };
     emit();
   },
@@ -339,24 +354,20 @@ export const roomActions = {
     if (!state.selectedItemId) return;
     state = {
       ...state,
-      items: state.items.map((it) =>
-        it.id === state.selectedItemId
-          ? { ...it, rotationDeg: (it.rotationDeg + deltaDeg + 360) % 360 }
-          : it
+      items: state.items.map((item) =>
+        item.id === state.selectedItemId
+          ? { ...item, rotationDeg: (item.rotationDeg + deltaDeg + 360) % 360 }
+          : item
       ),
     };
     emit();
   },
 
   duplicateSelected() {
-    const target = state.items.find((it) => it.id === state.selectedItemId);
+    const target = state.items.find((item) => item.id === state.selectedItemId);
     if (!target) return;
-    const id = `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const draft: PlacedItem = {
-      ...target,
-      id,
-    };
-    const placed = findBestOpenSpot(draft, state.items, state.room);
+    const id = createUniqueItemId();
+    const placed = findBestOpenSpot({ ...target, id }, state.items, state.room);
     state = {
       ...state,
       items: [...state.items, placed],
@@ -368,7 +379,7 @@ export const roomActions = {
   removeSelected() {
     if (!state.selectedItemId) return;
     const remaining = state.items.filter(
-      (it) => it.id !== state.selectedItemId
+      (item) => item.id !== state.selectedItemId
     );
     state = {
       ...state,
